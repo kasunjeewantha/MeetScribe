@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';">
+  <title>Whisper Transcriber</title>
+  <style>
+    /* Reset and base styles */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      padding: 40px;
+      max-width: 700px;
+      width: 100%;
+    }
+
+    h1 {
+      color: #333;
+      font-size: 28px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+
+    .subtitle {
+      color: #666;
+      font-size: 14px;
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    .file-info {
+      background: #f7f7f7;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      min-height: 45px;
+      display: flex;
+      align-items: center;
+      color: #666;
+      font-size: 14px;
+    }
+
+    .file-info.selected {
+      background: #e8f5e9;
+      color: #2e7d32;
+      font-weight: 500;
+    }
+
+    .button-group {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    button {
+      flex: 1;
+      padding: 14px 24px;
+      font-size: 16px;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      outline: none;
+    }
+
+    #selectBtn {
+      background: #667eea;
+      color: white;
+    }
+
+    #selectBtn:hover {
+      background: #5568d3;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+    }
+
+    #transcribeBtn {
+      background: #10b981;
+      color: white;
+    }
+
+    #transcribeBtn:hover:not(:disabled) {
+      background: #059669;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
+    }
+
+    #transcribeBtn:disabled {
+      background: #d1d5db;
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    #recordBtn {
+      background: #ef4444;
+      color: white;
+    }
+
+    #recordBtn:hover {
+      background: #dc2626;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.4);
+    }
+
+    #recordBtn.recording {
+      background: #991b1b;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+
+    .recording-info {
+      background: #fef2f2;
+      border: 2px solid #fecaca;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      color: #991b1b;
+      font-weight: 500;
+      text-align: center;
+      font-size: 14px;
+    }
+
+    .teams-auto-panel {
+      background: #eff6ff;
+      border: 2px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    .teams-auto-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .teams-auto-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #1e40af;
+    }
+
+    .toggle-switch {
+      position: relative;
+      display: inline-block;
+      width: 50px;
+      height: 24px;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #ccc;
+      transition: .4s;
+      border-radius: 24px;
+    }
+
+    .toggle-slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: .4s;
+      border-radius: 50%;
+    }
+
+    input:checked + .toggle-slider {
+      background-color: #10b981;
+    }
+
+    input:checked + .toggle-slider:before {
+      transform: translateX(26px);
+    }
+
+    .teams-status {
+      font-size: 14px;
+      color: #64748b;
+    }
+
+    .teams-status.active {
+      color: #10b981;
+      font-weight: 600;
+    }
+
+    .teams-status.in-call {
+      color: #ef4444;
+      font-weight: 600;
+    }
+
+    .reset-btn {
+      background: #f97316;
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: 0 2px 4px rgba(249, 115, 22, 0.2);
+    }
+
+    .reset-btn:hover {
+      background: #ea580c;
+      box-shadow: 0 4px 8px rgba(249, 115, 22, 0.3);
+      transform: translateY(-1px);
+    }
+
+    .reset-btn:active {
+      transform: translateY(0);
+      box-shadow: 0 2px 4px rgba(249, 115, 22, 0.2);
+    }
+
+    .reset-btn:disabled {
+      background: #fed7aa;
+      cursor: not-allowed;
+      box-shadow: none;
+      transform: none;
+      opacity: 0.6;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 300px;
+      padding: 16px;
+      border: 2px solid #e5e7eb;
+      border-radius: 8px;
+      font-size: 14px;
+      line-height: 1.6;
+      resize: vertical;
+      font-family: inherit;
+      transition: border-color 0.3s ease;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+
+    .loading {
+      text-align: center;
+      color: #667eea;
+      font-weight: 500;
+      margin-bottom: 15px;
+      font-size: 14px;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid #667eea;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <h1>🎙️ MeetScribe</h1>
+    <p class="subtitle">Automatically record and transcribe meetings with Local Whisper AI</p>
+
+    <!-- Teams Auto-Recording Panel -->
+    <div class="teams-auto-panel">
+      <div class="teams-auto-header">
+        <span class="teams-auto-title">🎯 Auto-Record Teams Calls</span>
+        <label class="toggle-switch">
+          <input type="checkbox" id="autoRecordToggle">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div id="teamsStatus" class="teams-status">
+        Status: Not monitoring
+      </div>
+    </div>
+
+    <!-- File selection display -->
+    <div id="fileInfo" class="file-info">
+      No file selected
+    </div>
+
+    <!-- Recording info (hidden by default) -->
+    <div id="recordingInfo" class="recording-info hidden">
+      ⏺ Recording... <span id="recordingTime">0:00</span>
+    </div>
+
+    <!-- Action buttons -->
+    <div class="button-group">
+      <button id="selectBtn">Select Audio File</button>
+      <button id="recordBtn">🎤 Record Audio</button>
+      <button id="transcribeBtn" disabled>Transcribe</button>
+    </div>
+
+    <!-- Loading indicator -->
+    <div id="loading" class="loading hidden">
+      <span class="spinner"></span>
+      <span id="loadingText">Transcribing locally... please wait.</span>
+    </div>
+
+    <!-- Output textarea -->
+    <textarea 
+      id="output" 
+      placeholder="Transcription will appear here..."
+      readonly
+    ></textarea>
+
+    <!-- Clear button -->
+    <button id="resetBtn" class="reset-btn" title="Clear transcription history and stop recording" style="width: 100%; margin-top: 16px;">
+      🔄 Clear History
+    </button>
+  </div>
+
+  <!-- Renderer script -->
+  <script>
+    /**
+     * RENDERER SCRIPT
+     * 
+     * Handles all UI interactions and communicates with the main process
+     * via the electronAPI exposed in preload.js
+     */
+
+    /**
+     * Creates a WAV file from PCM audio samples
+     * @param {Int16Array} samples - PCM audio samples
+     * @param {number} sampleRate - Sample rate in Hz
+     * @returns {Uint8Array} - WAV file data
+     */
+    function createWavFile(samples, sampleRate) {
+      const buffer = new ArrayBuffer(44 + samples.length * 2);
+      const view = new DataView(buffer);
+
+      // WAV file header
+      const writeString = (offset, string) => {
+        for (let i = 0; i < string.length; i++) {
+          view.setUint8(offset + i, string.charCodeAt(i));
+        }
+      };
+
+      writeString(0, 'RIFF');
+      view.setUint32(4, 36 + samples.length * 2, true);
+      writeString(8, 'WAVE');
+      writeString(12, 'fmt ');
+      view.setUint32(16, 16, true); // PCM format
+      view.setUint16(20, 1, true); // Audio format (1 = PCM)
+      view.setUint16(22, 1, true); // Number of channels (1 = mono)
+      view.setUint32(24, sampleRate, true); // Sample rate
+      view.setUint32(28, sampleRate * 2, true); // Byte rate
+      view.setUint16(32, 2, true); // Block align
+      view.setUint16(34, 16, true); // Bits per sample
+      writeString(36, 'data');
+      view.setUint32(40, samples.length * 2, true);
+
+      // Write PCM samples
+      let offset = 44;
+      for (let i = 0; i < samples.length; i++) {
+        view.setInt16(offset, samples[i], true);
+        offset += 2;
+      }
+
+      return new Uint8Array(buffer);
+    }
+
+    // Get references to DOM elements
+    const selectBtn = document.getElementById('selectBtn');
+    const recordBtn = document.getElementById('recordBtn');
+    const transcribeBtn = document.getElementById('transcribeBtn');
+    const fileInfo = document.getElementById('fileInfo');
+    const output = document.getElementById('output');
+    const loading = document.getElementById('loading');
+    const recordingInfo = document.getElementById('recordingInfo');
+    const recordingTime = document.getElementById('recordingTime');
+    const autoRecordToggle = document.getElementById('autoRecordToggle');
+    const teamsStatus = document.getElementById('teamsStatus');
+    const resetBtn = document.getElementById('resetBtn');
+
+    // Store the selected file path
+    let selectedFilePath = null;
+    
+    // Audio recording variables
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let recordingStartTime = null;
+    let recordingTimer = null;
+    let isRecording = false;
+
+    // Debug: Check if electronAPI is available
+    console.log('electronAPI available:', window.electronAPI);
+    console.log('Select button found:', selectBtn);
+
+    // Initialize auto-recording status on load
+    (async () => {
+      const status = await window.electronAPI.getAutoRecordingStatus();
+      autoRecordToggle.checked = status.enabled;
+      updateTeamsStatus({ 
+        teamsRunning: false, 
+        inCall: status.inCall, 
+        autoRecordingEnabled: status.enabled 
+      });
+    })();
+
+    // Handle auto-recording toggle
+    autoRecordToggle.addEventListener('change', async (e) => {
+      const enabled = e.target.checked;
+      console.log('═══════════════════════════════════════════════════════');
+      console.log('🎯 AUTO-RECORDING TOGGLE CLICKED:', enabled ? 'ON' : 'OFF');
+      console.log('═══════════════════════════════════════════════════════');
+      
+      try {
+        console.log('Calling toggleAutoRecording API...');
+        const result = await window.electronAPI.toggleAutoRecording(enabled);
+        console.log('Toggle result:', result);
+        
+        if (result.success) {
+          updateTeamsStatus({ 
+            autoRecordingEnabled: enabled,
+            teamsRunning: false,
+            inCall: false
+          });
+          console.log('✅ Auto-recording', enabled ? 'ENABLED' : 'DISABLED');
+        }
+      } catch (error) {
+        console.error('❌ Error toggling auto-recording:', error);
+        e.target.checked = !enabled; // Revert on error
+      }
+    });
+
+    // Listen for Teams status updates
+    window.electronAPI.onTeamsStatusUpdate((status) => {
+      console.log('Teams status update:', status);
+      updateTeamsStatus(status);
+    });
+
+    // Update Teams status display
+    function updateTeamsStatus(status) {
+      teamsStatus.className = 'teams-status';
+      
+      if (!status.autoRecordingEnabled) {
+        teamsStatus.textContent = 'Status: Not monitoring';
+        return;
+      }
+      
+      if (status.inCall) {
+        teamsStatus.className = 'teams-status in-call';
+        teamsStatus.textContent = '🔴 In Teams call (Auto-recording)';
+      } else if (status.teamsRunning) {
+        teamsStatus.className = 'teams-status active';
+        teamsStatus.textContent = '🟢 Teams detected, monitoring for calls...';
+      } else {
+        teamsStatus.className = 'teams-status active';
+        teamsStatus.textContent = '🟡 Monitoring (Teams not detected)';
+      }
+    }
+
+    /**
+     * Handle Reset button click
+     * Clears transcription history and stops recording
+     * Does NOT affect Teams auto-recording toggle
+     */
+    resetBtn.addEventListener('click', async () => {
+      console.log('═══════════════════════════════════════════════════════');
+      console.log('🔄 RESET - Clearing transcription history');
+      console.log('═══════════════════════════════════════════════════════');
+      
+      // Stop recording if active
+      if (isRecording) {
+        console.log('⏹️  Stopping active recording...');
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+          mediaRecorder.stop();
+        }
+        
+        // Clear recording timer
+        if (recordingTimer) {
+          clearInterval(recordingTimer);
+          recordingTimer = null;
+        }
+        
+        isRecording = false;
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+      
+      // Reset transcription state variables
+      selectedFilePath = null;
+      audioChunks = [];
+      recordingStartTime = null;
+      mediaRecorder = null;
+      
+      // Reset UI elements
+      fileInfo.textContent = 'No file selected';
+      fileInfo.classList.remove('selected');
+      output.value = '';
+      loading.classList.add('hidden');
+      recordingInfo.classList.add('hidden');
+      recordingTime.textContent = '0:00';
+      
+      // Reset buttons to initial state
+      selectBtn.disabled = false;
+      recordBtn.textContent = '🎤 Record Audio';
+      recordBtn.classList.remove('recording');
+      recordBtn.disabled = false;
+      transcribeBtn.disabled = true;
+      
+      // NOTE: Auto-recording toggle is NOT affected by reset
+      
+      console.log('✅ Transcription history cleared');
+      output.value = 'Ready to record or select a file';
+    });
+
+    // Listen for remote recording commands from n8n or Teams auto-recording
+    window.electronAPI.onRemoteStartRecording((data) => {
+      console.log('═══════════════════════════════════════════════════════');
+      console.log('📡 REMOTE START RECORDING COMMAND RECEIVED:', data);
+      console.log('Current recording state:', isRecording);
+      console.log('═══════════════════════════════════════════════════════');
+      
+      if (!isRecording) {
+        console.log('✅ Starting recording via remote command...');
+        recordBtn.click();
+      } else {
+        console.log('⚠️ Already recording, ignoring command');
+      }
+    });
+
+    window.electronAPI.onRemoteStopRecording(() => {
+      console.log('═══════════════════════════════════════════════════════');
+      console.log('📡 REMOTE STOP RECORDING COMMAND RECEIVED');
+      console.log('Current recording state:', isRecording);
+      console.log('═══════════════════════════════════════════════════════');
+      
+      if (isRecording) {
+        console.log('✅ Stopping recording via remote command...');
+        recordBtn.click();
+      } else {
+        console.log('⚠️ Not recording, ignoring command');
+      }
+    });
+
+    /**
+     * Handle "Select Audio File" button click
+     * Opens file dialog and updates UI with selected file
+     */
+    selectBtn.addEventListener('click', async () => {
+      try {
+        console.log('Select button clicked!');
+        
+        // Call main process to open file dialog
+        console.log('Calling electronAPI.chooseFile...');
+        const filePath = await window.electronAPI.chooseFile();
+        console.log('File selected:', filePath);
+
+        // Handle case where user cancels file selection
+        if (!filePath) {
+          console.log('File selection canceled');
+          return;
+        }
+
+        // Store selected file path
+        selectedFilePath = filePath;
+
+        // Extract filename from path for display
+        const fileName = filePath.split(/[/\\]/).pop();
+
+        // Update UI to show selected file
+        fileInfo.textContent = `Selected: ${fileName}`;
+        fileInfo.classList.add('selected');
+
+        // Enable transcribe button
+        transcribeBtn.disabled = false;
+
+        // Clear previous output
+        output.value = '';
+
+      } catch (error) {
+        console.error('Error selecting file:', error);
+        output.value = `Error: ${error.message}`;
+      }
+    });
+
+    /**
+     * Handle "Record Audio" button click
+     * Records audio from microphone and saves to project folder
+     */
+    recordBtn.addEventListener('click', async () => {
+      if (!isRecording) {
+        // Start recording
+        try {
+          // Request microphone permission and get audio stream
+          const stream = await navigator.mediaDevices.getUserMedia({ 
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true
+            } 
+          });
+
+          // Create MediaRecorder
+          mediaRecorder = new MediaRecorder(stream, {
+            mimeType: 'audio/webm;codecs=opus'
+          });
+
+          audioChunks = [];
+
+          // Collect audio data chunks
+          mediaRecorder.addEventListener('dataavailable', (event) => {
+            if (event.data.size > 0) {
+              audioChunks.push(event.data);
+            }
+          });
+
+        // Handle recording stop
+        mediaRecorder.addEventListener('stop', async () => {
+          // Stop all tracks
+          stream.getTracks().forEach(track => track.stop());
+
+          // Create blob from chunks
+          const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+
+          try {
+            // Convert WebM to WAV using Web Audio API
+            output.value = 'Processing recording...';
+            
+            const arrayBuffer = await audioBlob.arrayBuffer();
+            console.log('Recording blob size:', audioBlob.size, 'bytes');
+            
+            // Don't force sample rate, let AudioContext use the recording's native rate
+            const audioContext = new AudioContext();
+            const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+            
+            console.log('Decoded audio - Duration:', audioBuffer.duration, 's');
+            console.log('Sample rate:', audioBuffer.sampleRate, 'Hz');
+            console.log('Channels:', audioBuffer.numberOfChannels);
+            console.log('Length:', audioBuffer.length, 'samples');
+            
+            // Resample to 16kHz if needed
+            let resampledData;
+            if (audioBuffer.sampleRate !== 16000) {
+              const offlineContext = new OfflineAudioContext(1, audioBuffer.duration * 16000, 16000);
+              const source = offlineContext.createBufferSource();
+              source.buffer = audioBuffer;
+              source.connect(offlineContext.destination);
+              source.start(0);
+              const resampledBuffer = await offlineContext.startRendering();
+              resampledData = resampledBuffer.getChannelData(0);
+              console.log('Resampled to 16kHz, length:', resampledData.length);
+            } else {
+              resampledData = audioBuffer.getChannelData(0);
+            }
+            
+            // Check if audio is not silent
+            let maxAmplitude = 0;
+            for (let i = 0; i < resampledData.length; i++) {
+              maxAmplitude = Math.max(maxAmplitude, Math.abs(resampledData[i]));
+            }
+            console.log('Max amplitude:', maxAmplitude);
+            
+            if (maxAmplitude < 0.001) {
+              output.value = 'Warning: Recording appears to be silent. Please check your microphone.';
+              return;
+            }
+            
+            // Convert float32 to int16
+            const samples = new Int16Array(resampledData.length);
+            for (let i = 0; i < resampledData.length; i++) {
+              const s = Math.max(-1, Math.min(1, resampledData[i]));
+              samples[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+            }
+            
+            console.log('Int16 samples - First 10:', samples.slice(0, 10));
+            
+            // Create WAV file
+            const wavData = createWavFile(samples, 16000);
+            console.log('WAV file size:', wavData.length, 'bytes');
+            
+            // Save to project folder via main process
+            const savedPath = await window.electronAPI.saveRecording(Array.from(wavData));
+            
+            if (savedPath) {
+              // Set as selected file
+              selectedFilePath = savedPath;
+              const fileName = savedPath.split(/[/\\]/).pop();
+              fileInfo.textContent = `Recorded: ${fileName}`;
+              fileInfo.classList.add('selected');
+              transcribeBtn.disabled = false;
+              output.value = 'Recording saved! Click "Transcribe" to convert to text.';
+            }
+          } catch (error) {
+            console.error('Error saving recording:', error);
+            output.value = `Error saving recording: ${error.message}`;
+          }
+        });
+
+          // Start recording with timeslice for more frequent data capture
+          mediaRecorder.start(100); // Capture data every 100ms
+          isRecording = true;
+
+          // Notify main process about recording state
+          await window.electronAPI.notifyRecordingState(true);
+
+          // Update UI
+          recordBtn.textContent = '⏹ Stop Recording';
+          recordBtn.classList.add('recording');
+          recordingInfo.classList.remove('hidden');
+          selectBtn.disabled = true;
+          transcribeBtn.disabled = true;
+          output.value = 'Recording...';
+
+          // Start timer
+          recordingStartTime = Date.now();
+          recordingTimer = setInterval(() => {
+            const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
+            const minutes = Math.floor(elapsed / 60);
+            const seconds = elapsed % 60;
+            recordingTime.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+          }, 1000);
+
+        } catch (error) {
+          console.error('Error accessing microphone:', error);
+          output.value = `Error: Unable to access microphone. ${error.message}`;
+        }
+      } else {
+        // Stop recording
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+          mediaRecorder.stop();
+        }
+
+        // Clear timer
+        if (recordingTimer) {
+          clearInterval(recordingTimer);
+          recordingTimer = null;
+        }
+
+        // Reset UI
+        isRecording = false;
+
+        // Notify main process about recording state
+        await window.electronAPI.notifyRecordingState(false);
+
+        recordBtn.textContent = '🎤 Record Audio';
+        recordBtn.classList.remove('recording');
+        recordingInfo.classList.add('hidden');
+        recordingTime.textContent = '0:00';
+        selectBtn.disabled = false;
+      }
+    });
+
+    /**
+     * Handle "Transcribe" button click
+     * Sends file to OpenAI Whisper and displays result
+     */
+    transcribeBtn.addEventListener('click', async () => {
+      // Validate that a file is selected
+      if (!selectedFilePath) {
+        output.value = 'Please select an audio file first.';
+        return;
+      }
+
+      try {
+        // Show loading indicator
+        loading.classList.remove('hidden');
+        transcribeBtn.disabled = true;
+        selectBtn.disabled = true;
+        output.value = '';
+
+        // Call main process to transcribe audio
+        const result = await window.electronAPI.transcribeAudio(selectedFilePath);
+
+        // Hide loading indicator
+        loading.classList.add('hidden');
+
+        // Handle transcription result
+        if (result.success) {
+          // Display transcription text
+          output.value = result.text;
+        } else {
+          // Display error message
+          output.value = `Error: ${result.error}`;
+        }
+
+      } catch (error) {
+        // Handle unexpected errors
+        console.error('Transcription error:', error);
+        output.value = `Error: ${error.message}`;
+        loading.classList.add('hidden');
+      } finally {
+        // Re-enable buttons
+        transcribeBtn.disabled = false;
+        selectBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
+

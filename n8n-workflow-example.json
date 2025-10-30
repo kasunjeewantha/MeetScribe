@@ -1,0 +1,190 @@
+{
+  "name": "Teams Meeting Auto-Recorder",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "calendar",
+        "operation": "get",
+        "calendarId": "=primary",
+        "eventId": "",
+        "returnAll": false,
+        "limit": 10,
+        "additionalFields": {
+          "timeMin": "={{ $now.toISO() }}",
+          "timeMax": "={{ $now.plus({ minutes: 5 }).toISO() }}"
+        }
+      },
+      "id": "get-teams-meetings",
+      "name": "Get Teams Meetings",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1,
+      "position": [450, 300],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "1",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.summary}}",
+              "operation": "contains",
+              "value2": "Teams"
+            },
+            {
+              "value1": "={{$json.start.dateTime}}",
+              "operation": "smaller",
+              "value2": "={{ $now.plus({ minutes: 2 }).toISO() }}"
+            }
+          ]
+        }
+      },
+      "id": "check-meeting-active",
+      "name": "Is Teams Meeting Active?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:3000/start-recording",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "={{ { \"meetingTitle\": $json.summary, \"meetingId\": $json.id, \"startTime\": $json.start.dateTime } }}"
+      },
+      "id": "start-recording",
+      "name": "Start Recording",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [850, 200]
+    },
+    {
+      "parameters": {
+        "amount": "={{Math.floor(($json.end.dateTime - $json.start.dateTime) / 1000 / 60)}}",
+        "unit": "minutes"
+      },
+      "id": "wait-meeting-duration",
+      "name": "Wait Meeting Duration",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [1050, 200],
+      "webhookId": "meeting-wait"
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:3000/stop-recording",
+        "method": "POST",
+        "options": {}
+      },
+      "id": "stop-recording",
+      "name": "Stop Recording",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1250, 200]
+    },
+    {
+      "parameters": {},
+      "id": "no-operation",
+      "name": "No Meeting Found",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [850, 400]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Teams Meetings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Teams Meetings": {
+      "main": [
+        [
+          {
+            "node": "Is Teams Meeting Active?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Teams Meeting Active?": {
+      "main": [
+        [
+          {
+            "node": "Start Recording",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Meeting Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Recording": {
+      "main": [
+        [
+          {
+            "node": "Wait Meeting Duration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Meeting Duration": {
+      "main": [
+        [
+          {
+            "node": "Stop Recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {},
+  "staticData": null,
+  "tags": [],
+  "pinData": {},
+  "meta": {
+    "instanceId": "example"
+  }
+}
+
+
